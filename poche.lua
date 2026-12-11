@@ -17,6 +17,17 @@
 engine.name = "Poche"
 
 local musicutil = require "musicutil"
+local Splash = include("lib/splash")
+local splash_t0 = nil      -- the opening plays until splash_t0 + Splash.DUR, or a key
+local swallowed = {}       -- keys whose press skipped the opening: their release too
+
+local function splashing()
+  return splash_t0 ~= nil and util.time() < splash_t0 + Splash.DUR
+end
+local function skip_splash()
+  if splashing() then splash_t0 = nil; return true end
+  return false
+end
 
 local DATA = _path.data .. "poche/"
 
@@ -66,7 +77,7 @@ local k2_turned, k2_cleared, k3_fx = false, false, false
 local flash = {}
 local mascot = { squash = 0, mouth = 0, arms = 0, flap = 0, bob = 0, blink = 0, foot = 1, rings = {} }
 local beat = 0
-local started, intro_until = 0, 0
+local started = 0
 local scale_names = {}
 local notes = {}
 local message, message_until = nil, 0
@@ -349,6 +360,7 @@ local function knob_delta(s, which, d, st)
 end
 
 function enc(n, d)
+  if skip_splash() then return end
   if n == 1 then
     if held[1] then
       fx = util.clamp(fx + d, 1, #FX)
@@ -385,6 +397,10 @@ function enc(n, d)
 end
 
 function key(n, z)
+  -- a press that skips the opening does nothing else, nor its release (K2
+  -- writes the step when let go), and is not held
+  if z == 1 and n > 1 and skip_splash() then swallowed[n] = true; return end
+  if z == 0 and swallowed[n] then swallowed[n] = nil; return end
   held[n] = (z == 1)
   if n == 2 then
     if z == 1 then
@@ -423,6 +439,20 @@ local function grid_page() return math.floor((sel - 1) / 7) end
 
 local function grid_redraw()
   g:all(0)
+  if splashing() then
+    -- the opening: a ring from the middle on each beat, fading out
+    local t = util.time() - splash_t0
+    local fade = util.clamp(Splash.DUR - t, 0, 1)
+    local r = (t % 0.44) / 0.44 * 10
+    for x = 1, 16 do
+      for y = 1, 8 do
+        local d = math.sqrt((x - 8.5) ^ 2 + ((y - 4.5) * 1.6) ^ 2)
+        g:led(x, y, math.floor(math.exp(-((d - r) ^ 2) / 2) * 6 * fade + 0.5))
+      end
+    end
+    g:refresh()
+    return
+  end
   local page = grid_page()
   for r = 1, 7 do
     local s = page * 7 + r
@@ -442,6 +472,11 @@ local function grid_redraw()
 end
 
 g.key = function(x, y, z)
+  -- a press that skips the opening does nothing else, nor its release (an
+  -- effect's key ends it)
+  local sk = x + 16 * y
+  if z == 1 and skip_splash() then swallowed[sk] = true; return end
+  if z == 0 and swallowed[sk] then swallowed[sk] = nil; return end
   if y <= 7 then
     local s = grid_page() * 7 + y
     if z == 1 and s <= NSOUNDS then
@@ -906,30 +941,14 @@ local function draw_fx_bar()
   end
 end
 
-local function draw_intro()
-  local t = now_s()
-  screen.font_size(16)
-  screen.level(15)
-  screen.move(6, 34)
-  screen.text("poche")
-  screen.font_size(8)
-  screen.level(5)
-  screen.move(7, 45)
-  screen.text("a drum machine")
-  screen.move(7, 53)
-  screen.text("for your pocket")
-  mascot.arms = (math.floor(t * 4) % 2 == 0) and 6 or 0
-  draw_mascot(102, 52, true)
-end
-
 function redraw()
   screen.clear()
   screen.aa(0)
   screen.font_face(1)
   screen.font_size(8)
   screen.line_width(1)
-  if util.time() < intro_until then
-    draw_intro()
+  if splashing() then
+    Splash.draw(util.time() - splash_t0)
     screen.update()
     return
   end
@@ -1048,7 +1067,7 @@ end
 
 function init()
   started = util.time()
-  intro_until = started + 1.8
+  splash_t0 = started
   reset_knobs()
   demo()
   add_params()
