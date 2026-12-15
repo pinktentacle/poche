@@ -13,6 +13,7 @@
 -- grid (optional): rows 1-7
 -- sounds, row 8 effects,
 -- page, play
+--   (64 and 256: see README)
 
 engine.name = "Poche"
 
@@ -83,6 +84,11 @@ local notes = {}
 local message, message_until = nil, 0
 local redraw_metro = nil
 local g = grid.connect()
+-- the grid's keys across and down: 8 x 8, 16 x 8 or 16 x 16
+local function grid_size()
+  local c, r = g.cols or 0, g.rows or 0
+  return c > 0 and math.min(c, 16) or 16, r > 0 and math.min(r, 16) or 8
+end
 
 -- ---------------------------------------------------------------- data
 
@@ -435,18 +441,56 @@ end
 
 -- ---------------------------------------------------------------- grid
 
-local function grid_page() return math.floor((sel - 1) / 7) end
+-- By the number of keys: the sounds a page, the first row of the effects,
+-- the keys of the steps' half (64), of the next page of sounds, of play. On
+-- 256 keys all the sounds are there: K1 held, the last row is the effects
+-- and play.
+local LAYOUT = {
+  [64] = { sounds = 6, fx = 7, half = { 6, 8 }, page = { 7, 8 }, play = { 8, 8 } },
+  [128] = { sounds = 7, fx = 8, page = { 15, 8 }, play = { 16, 8 } },
+  [256] = { sounds = 16, fx = 16, play = { 16, 16 }, shift = true },
+}
+local grid_half = 0        -- 64 keys: the steps from 1 (0) or from 9 (8)
+
+local function grid_layout()
+  local cols, rows = grid_size()
+  return LAYOUT[cols < 16 and 64 or (rows > 8 and 256 or 128)]
+end
+
+local function grid_page() return math.floor((sel - 1) / grid_layout().sounds) end
+
+-- what a key is: "fx" and its number, "half", "page", "play", or a step's
+-- key: its sound and its step
+local function grid_at(x, y)
+  local L = grid_layout()
+  local cols = grid_size()
+  if not L.shift or held[1] then
+    for _, k in ipairs({ "half", "page", "play" }) do
+      if L[k] and x == L[k][1] and y == L[k][2] then return k end
+    end
+    if y >= L.fx then
+      local n = (y - L.fx) * cols + x
+      if n <= #FX then return "fx", n end
+      return
+    end
+  end
+  local s = grid_page() * L.sounds + y
+  if s <= NSOUNDS then return "step", s, x + (cols < 16 and grid_half or 0) end
+end
 
 local function grid_redraw()
   g:all(0)
+  local cols, rows = grid_size()
   if splashing() then
-    -- the opening: a ring from the middle on each beat, fading out
+    -- the opening: a ring from the middle on each beat, fading out; drawn on
+    -- sixteen by eight, whatever the grid's size
     local t = util.time() - splash_t0
     local fade = util.clamp(Splash.DUR - t, 0, 1)
     local r = (t % 0.44) / 0.44 * 10
-    for x = 1, 16 do
-      for y = 1, 8 do
-        local d = math.sqrt((x - 8.5) ^ 2 + ((y - 4.5) * 1.6) ^ 2)
+    for x = 1, cols do
+      for y = 1, rows do
+        local gx, gy = (x - 0.5) * 16 / cols + 0.5, (y - 0.5) * 8 / rows + 0.5
+        local d = math.sqrt((gx - 8.5) ^ 2 + ((gy - 4.5) * 1.6) ^ 2)
         g:led(x, y, math.floor(math.exp(-((d - r) ^ 2) / 2) * 6 * fade + 0.5))
       end
     end
@@ -454,22 +498,25 @@ local function grid_redraw()
     return
   end
   local page = grid_page()
-  for r = 1, 7 do
-    local s = page * 7 + r
-    if s <= NSOUNDS then
-      for i = 1, NSTEPS do
-        local on = patterns[current][s][i]
-        local lvl = on and 9 or (s == sel and 2 or 0)
+  for y = 1, rows do
+    for x = 1, cols do
+      local what, n, i = grid_at(x, y)
+      local lvl
+      if what == "step" then
+        local on = patterns[current][n][i]
+        lvl = on and 9 or (n == sel and 2 or 0)
         if playing and i == playhead then lvl = on and 15 or math.max(lvl, 4) end
-        g:led(i, r, lvl)
-      end
+      elseif what == "fx" then lvl = (fx_on and n == fx) and 15 or (n == fx and 6 or 2)
+      elseif what == "half" then lvl = grid_half > 0 and 12 or 4
+      elseif what == "page" then lvl = 3 + page * 5
+      elseif what == "play" then lvl = playing and 15 or 4 end
+      if lvl then g:led(x, y, lvl) end
     end
   end
-  for i = 1, #FX do g:led(i, 8, (fx_on and i == fx) and 15 or (i == fx and 6 or 2)) end
-  g:led(15, 8, 3 + page * 5)
-  g:led(16, 8, playing and 15 or 4)
   g:refresh()
 end
+
+local fx_keys = {}         -- the effects' keys held, and what they hold
 
 g.key = function(x, y, z)
   -- a press that skips the opening does nothing else, nor its release (an
@@ -477,27 +524,31 @@ g.key = function(x, y, z)
   local sk = x + 16 * y
   if z == 1 and skip_splash() then swallowed[sk] = true; return end
   if z == 0 and swallowed[sk] then swallowed[sk] = nil; return end
-  if y <= 7 then
-    local s = grid_page() * 7 + y
-    if z == 1 and s <= NSOUNDS then
-      sel = s
-      if patterns[current][s][x] then
-        patterns[current][s][x] = false
-      else
-        patterns[current][s][x] = {}
-        audition(s, x)
-      end
+  if z == 0 then
+    local n = fx_keys[sk]
+    fx_keys[sk] = nil
+    if n and fx == n then set_fx(false) end
+    return
+  end
+  local what, n, i = grid_at(x, y)
+  if what == "step" then
+    sel = n
+    if patterns[current][n][i] then
+      patterns[current][n][i] = false
+    else
+      patterns[current][n][i] = {}
+      audition(n, i)
     end
-  elseif x <= #FX then
-    if z == 1 then
-      fx = x
-      set_fx(true)
-    elseif fx == x then
-      set_fx(false)
-    end
-  elseif x == 15 and z == 1 then
-    sel = ((grid_page() + 1) % 3) * 7 + 1
-  elseif x == 16 and z == 1 then
+  elseif what == "fx" then
+    fx = n
+    fx_keys[sk] = n
+    set_fx(true)
+  elseif what == "half" then
+    grid_half = 8 - grid_half
+  elseif what == "page" then
+    local per = grid_layout().sounds
+    sel = (grid_page() + 1) % math.ceil(NSOUNDS / per) * per + 1
+  elseif what == "play" then
     toggle_play()
   end
 end

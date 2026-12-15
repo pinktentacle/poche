@@ -30,8 +30,14 @@ to it.
 
 The sounds: kick, boom, snare, clap, hats, rim, toms, cowbell, shaker, zap,
 bass, lead, stab and sweep. The effects: repeats, rolls, reverse, half
-speed, octaves, filters, crush, echo and scatter. A grid, if there is one,
-shows seven sounds at once, and the effects on its last row.
+speed, octaves, filters, crush, echo and scatter.
+
+**Grid** (optional): seven sounds at once, a row a sound and a key a step;
+on the last row the effects (hold one), the next sounds (15) and play (16).
+On a grid of 64, six sounds and eight steps; the effects are on row 7 and
+the first keys of row 8, then the other eight steps (6), the next sounds (7)
+and play (8). On a grid of 256, the sixteen sounds; hold K1 for the effects
+and play (16) on the last row.
 
 ## Licence
 
