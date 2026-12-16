@@ -973,7 +973,8 @@ local function draw_mascot(cx, base, awake)
 end
 
 local function draw_fx_bar()
-  local text = (message and util.time() < message_until) and message or FX[fx]
+  local said = message and util.time() < message_until
+  local text = said and message or FX[fx]
   if fx_on then
     screen.level(15)
     screen.rect(52, 57, 76, 7)
@@ -984,7 +985,7 @@ local function draw_fx_bar()
   elseif held[1] then
     screen.level(12)
     screen.move(54, 63)
-    screen.text("< " .. text .. " >")
+    screen.text(said and text or ("< " .. text .. " >"))
   else
     screen.level(4)
     screen.move(54, 63)
