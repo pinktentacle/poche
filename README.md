@@ -1,12 +1,11 @@
 # poche
 
+![the opening](screenshots/opening.png)
+
 A drum machine for your pocket: sixteen synthesised sounds, sixteen steps,
 sixteen patterns, two knobs per sound, and effects you punch in while you
 hold them. No samples — and poche, the little pocket on the screen, dances
 to it.
-
-![poche playing](screenshots/playing.png)
-![an effect punched in](screenshots/effect.png)
 
 ## Install
 
@@ -28,9 +27,26 @@ to it.
 | hold K1, hold K3 | the effect, for as long as K3 is held |
 | K1 + E2 | choose the pattern |
 
+On the screen, the sixteen pads on the left are the steps of the pattern for
+the sound you chose. A lit pad is a step that plays, the white one is where the
+playhead is, and the corner brackets are the cursor. At the top, P01 is the
+pattern, the triangle is play (a square when stopped), the four small squares
+are the beats of the bar, and bpm is the tempo. On the right are the name of
+the sound, a row of small bars that jump as each sound plays, its two knobs,
+and at the bottom the effect chosen. poche, the little pocket, is at the
+bottom right.
+
+![poche playing](screenshots/playing.png)
+
 The sounds: kick, boom, snare, clap, hats, rim, toms, cowbell, shaker, zap,
 bass, lead, stab and sweep. The effects: repeats, rolls, reverse, half
 speed, octaves, filters, crush, echo and scatter.
+
+While an effect is held, its name shows on a white bar at the bottom of the
+screen, and some of them change the pads. Here, scatter makes the pads jump
+about.
+
+![an effect punched in](screenshots/effect.png)
 
 **Grid** (optional): seven sounds at once, a row a sound and a key a step;
 on the last row the effects (hold one), the next sounds (15) and play (16).
